@@ -45,6 +45,7 @@ export interface MovieDetailResponse {
   msg: string;
   movie: MovieItem;
   episodes: MovieServer[];
+  source?: 'nguonc' | 'kkphim' | 'ophim' | 'vsmov';
 }
 
 export interface MovieListResponse {

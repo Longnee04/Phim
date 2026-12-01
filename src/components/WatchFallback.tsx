@@ -184,6 +184,7 @@ export default function WatchFallback({
       episodes={data.episodes}
       initialTapSlug={initialTapSlug}
       initialServerIndex={initialServerIndex}
+      initialSource={data.source}
     />
   );
 }

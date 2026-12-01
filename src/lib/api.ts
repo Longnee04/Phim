@@ -708,6 +708,7 @@ export async function getMovieDetail(slug: string, source: SourceType = 'nguonc'
       if (isAdultMovie(data.movie)) return null;
       data.movie.poster_url = getImageUrl(data.movie.poster_url, 'kkphim');
       data.movie.thumb_url = getImageUrl(data.movie.thumb_url, 'kkphim');
+      data.source = 'kkphim';
       return data;
     }
   } else if (source === 'ophim') {
@@ -716,12 +717,14 @@ export async function getMovieDetail(slug: string, source: SourceType = 'nguonc'
       if (isAdultMovie(data.movie)) return null;
       data.movie.poster_url = getImageUrl(data.movie.poster_url, 'ophim');
       data.movie.thumb_url = getImageUrl(data.movie.thumb_url, 'ophim');
+      data.source = 'ophim';
       return data;
     }
   } else if (source === 'vsmov') {
     const data = await fetchRaw<MovieDetailResponse>(`https://vsmov.com/api/phim/${slug}`, 300);
     if (data?.movie) {
       if (isAdultMovie(data.movie)) return null;
+      data.source = 'vsmov';
       return data;
     }
   }
@@ -733,6 +736,7 @@ export async function getMovieDetail(slug: string, source: SourceType = 'nguonc'
       const normalized = normalizeNguonCMovieDetail(nguoncData);
       if (normalized && normalized.movie) {
         if (isAdultMovie(normalized.movie)) return null;
+        normalized.source = 'nguonc';
         return normalized;
       }
     }
@@ -745,6 +749,7 @@ export async function getMovieDetail(slug: string, source: SourceType = 'nguonc'
       if (isAdultMovie(kkData.movie)) return null;
       kkData.movie.poster_url = getImageUrl(kkData.movie.poster_url, 'kkphim');
       kkData.movie.thumb_url = getImageUrl(kkData.movie.thumb_url, 'kkphim');
+      kkData.source = 'kkphim';
       return kkData;
     }
   } catch (e) {}
@@ -756,6 +761,7 @@ export async function getMovieDetail(slug: string, source: SourceType = 'nguonc'
       if (isAdultMovie(ophimData.movie)) return null;
       ophimData.movie.poster_url = getImageUrl(ophimData.movie.poster_url, 'ophim');
       ophimData.movie.thumb_url = getImageUrl(ophimData.movie.thumb_url, 'ophim');
+      ophimData.source = 'ophim';
       return ophimData;
     }
   } catch (e) {}

@@ -14,6 +14,7 @@ interface WatchClientProps {
   episodes: MovieServer[];
   initialTapSlug?: string;
   initialServerIndex?: number;
+  initialSource?: SourceType;
 }
 
 interface SourceState {
@@ -38,11 +39,12 @@ export default function WatchClient({
   episodes: initialEpisodes,
   initialTapSlug,
   initialServerIndex = 0,
+  initialSource = 'nguonc',
 }: WatchClientProps) {
   const router = useRouter();
 
-  // Active Source (Defaults to nguonc)
-  const [activeSource, setActiveSource] = useState<SourceType>('nguonc');
+  // Active Source (Defaults to initialSource detected by getMovieDetail)
+  const [activeSource, setActiveSource] = useState<SourceType>(initialSource);
   const [activeServerIndex, setActiveServerIndex] = useState<number>(initialServerIndex);
 
   // Sources tracking state
@@ -52,17 +54,27 @@ export default function WatchClient({
       name: SOURCES[cfg.id].name,
       label: cfg.label,
       desc: cfg.desc,
-      status: cfg.id === 'nguonc' ? 'ok' : 'idle',
-      ping: cfg.id === 'nguonc' ? '< 50ms' : '',
-      episodes: cfg.id === 'nguonc' ? initialEpisodes : [],
+      status: cfg.id === initialSource ? 'ok' : 'idle',
+      ping: cfg.id === initialSource ? '< 50ms' : '',
+      episodes: cfg.id === initialSource ? initialEpisodes : [],
     }))
   );
 
   // Get current server list from active source
   const currentSourceState = sources.find((s) => s.id === activeSource) || sources[0];
-  const currentSourceEpisodes = currentSourceState.episodes.length > 0 ? currentSourceState.episodes : initialEpisodes;
+  // IMPORTANT: Only use initialEpisodes for the INITIAL source.
+  // For other sources, if they have no episodes, show empty — don't silently fallback to initialEpisodes.
+  const currentSourceEpisodes = currentSourceState.episodes.length > 0
+    ? currentSourceState.episodes
+    : (activeSource === initialSource ? initialEpisodes : []);
   const currentServer = currentSourceEpisodes[activeServerIndex] || currentSourceEpisodes[0];
   const serverEpisodes = currentServer?.server_data || [];
+
+  // Track if the active source has no episodes (unavailable)
+  const sourceUnavailable = activeSource !== initialSource
+    && currentSourceState.status === 'ok'
+    && currentSourceState.episodes.length === 0;
+  const sourceError = currentSourceState.status === 'error';
 
   // Active Episode Slug
   const [selectedEpSlug, setSelectedEpSlug] = useState<string>(() => {
@@ -178,12 +190,12 @@ export default function WatchClient({
     [movie.slug]
   );
 
-  // Probe all secondary sources in background on mount
+  // Probe all other sources in background on mount
   useEffect(() => {
-    SOURCE_CONFIG.filter((cfg) => cfg.id !== 'nguonc').forEach((cfg) => {
+    SOURCE_CONFIG.filter((cfg) => cfg.id !== initialSource).forEach((cfg) => {
       fetchSourceData(cfg.id);
     });
-  }, [fetchSourceData]);
+  }, [fetchSourceData, initialSource]);
 
   // Manual source switch handler
   const handleSourceSelect = async (sourceId: SourceType) => {
@@ -194,9 +206,11 @@ export default function WatchClient({
       episodesList = await fetchSourceData(sourceId);
     }
 
+    // Always switch to the selected source so the UI reflects the user's choice
+    setActiveSource(sourceId);
+    setActiveServerIndex(0);
+
     if (episodesList && episodesList.length > 0) {
-      setActiveSource(sourceId);
-      setActiveServerIndex(0);
       const newEps = episodesList[0]?.server_data || [];
       // Try to find matching episode or pick first
       const matched = newEps.find(
@@ -207,6 +221,7 @@ export default function WatchClient({
       );
       setSelectedEpSlug(matched ? matched.slug : newEps[0]?.slug || 'tap-01');
     }
+    // If no episodes, the UI will show "source unavailable" message
   };
 
   // Next episode handler
@@ -334,16 +349,66 @@ export default function WatchClient({
             border: theaterMode ? 'none' : '1px solid rgba(255,255,255,0.08)',
           }}
         >
-          <VideoPlayer
-            key={`${activeSource}-${activeServerIndex}-${selectedEpSlug}-${forceEmbed}`}
-            m3u8Url={forceEmbed ? '' : m3u8Url}
-            embedUrl={embedUrl}
-            movieTitle={movie.name}
-            episodeName={currentEpisode?.name || 'Tập 01'}
-            initialTime={initialTime}
-            onTimeUpdate={handleTimeUpdate}
-            onNextEpisode={hasNextEpisode ? handleNextEpisode : undefined}
-          />
+          {(sourceUnavailable || sourceError) ? (
+            <div
+              style={{
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '24px',
+                textAlign: 'center',
+                background: 'radial-gradient(circle at center, #1a1215 0%, #050507 100%)',
+              }}
+            >
+              <i
+                className="fas fa-triangle-exclamation"
+                style={{ color: '#fbbf24', fontSize: '2.5rem', marginBottom: '14px' }}
+              ></i>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#fff', marginBottom: '8px' }}>
+                Nguồn {SOURCES[activeSource].name} không có phim này
+              </h3>
+              <p style={{ fontSize: '0.88rem', color: 'var(--t2, #a3a3a3)', maxWidth: '420px', marginBottom: '18px' }}>
+                Vui lòng chọn một nguồn khả dụng bên dưới hoặc bấm quay lại nguồn đang phát.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const available = sources.find((s) => s.episodes.length > 0);
+                  if (available) handleSourceSelect(available.id);
+                }}
+                style={{
+                  background: '#e50914',
+                  color: '#fff',
+                  border: 'none',
+                  padding: '10px 20px',
+                  borderRadius: '8px',
+                  fontWeight: 700,
+                  fontSize: '0.88rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                <i className="fas fa-arrow-rotate-left"></i>
+                Quay lại nguồn khả dụng
+              </button>
+            </div>
+          ) : (
+            <VideoPlayer
+              key={`${activeSource}-${activeServerIndex}-${selectedEpSlug}-${forceEmbed}`}
+              m3u8Url={forceEmbed ? '' : m3u8Url}
+              embedUrl={embedUrl}
+              movieTitle={movie.name}
+              episodeName={currentEpisode?.name || 'Tập 01'}
+              initialTime={initialTime}
+              onTimeUpdate={handleTimeUpdate}
+              onNextEpisode={hasNextEpisode ? handleNextEpisode : undefined}
+            />
+          )}
         </div>
 
         {/* Player Quick Controls Bar (Netflix Dark UI) */}
@@ -560,6 +625,63 @@ export default function WatchClient({
               );
             })}
           </div>
+
+          {/* Source Unavailable Warning */}
+          {(sourceUnavailable || sourceError) && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '14px 18px',
+                borderRadius: '10px',
+                background: 'rgba(251, 191, 36, 0.08)',
+                border: '1px solid rgba(251, 191, 36, 0.25)',
+                marginBottom: '16px',
+              }}
+            >
+              <i
+                className="fas fa-triangle-exclamation"
+                style={{ color: '#fbbf24', fontSize: '1.1rem', flexShrink: 0 }}
+              ></i>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#fbbf24', marginBottom: '2px' }}>
+                  Nguồn {SOURCES[activeSource].name} không có phim này
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--t2, #a3a3a3)', lineHeight: 1.4 }}>
+                  Phim chỉ có trên{' '}
+                  {sources
+                    .filter((s) => s.status === 'ok' && s.episodes.length > 0)
+                    .map((s) => s.label)
+                    .join(', ') || 'nguồn ban đầu'}
+                  . Hãy chọn nguồn có sẵn để xem tiếp.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  // Switch back to a source that has episodes
+                  const available = sources.find((s) => s.episodes.length > 0);
+                  if (available) handleSourceSelect(available.id);
+                }}
+                style={{
+                  background: '#fbbf24',
+                  color: '#000',
+                  border: 'none',
+                  padding: '6px 14px',
+                  borderRadius: '6px',
+                  fontWeight: 700,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                <i className="fas fa-arrow-rotate-left" style={{ marginRight: 5 }}></i>
+                Quay lại
+              </button>
+            </div>
+          )}
 
           {/* Server / Bản Chiếu Tabs (If multiple servers exist) */}
           {currentSourceEpisodes.length > 1 && (

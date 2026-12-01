@@ -55,6 +55,7 @@ export default async function WatchPage({ params, searchParams }: WatchPageProps
       episodes={data.episodes}
       initialTapSlug={tap}
       initialServerIndex={serverIndex}
+      initialSource={data.source}
     />
   );
 }
